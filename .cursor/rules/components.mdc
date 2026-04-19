@@ -1,0 +1,133 @@
+---
+description: Rules for writing React components in this project
+globs: components/**/*.tsx, app/**/*.tsx
+alwaysApply: false
+---
+
+# Component Rules
+
+## File naming
+- Component files: PascalCase → IssueCard.tsx, KanbanColumn.tsx
+- Hook files: camelCase with use prefix → useIssues.ts, useBoard.ts
+- One component per file, always
+
+## Structure — always in this exact order
+1. Imports (external → internal → types)
+2. Props interface
+3. Named component function
+4. Default export at the bottom
+
+✅ CORRECT:
+```tsx
+import { useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
+import type { Issue } from '@/types'
+
+interface IssueCardProps {
+  issue: Issue
+  onStatusChange: (id: string, status: Issue['status']) => void
+  className?: string
+}
+
+function IssueCard({ issue, onStatusChange, className }: IssueCardProps) {
+  return (
+    <div className={cn('rounded-lg border p-3', className)}>
+      ...
+    </div>
+  )
+}
+
+export default IssueCard
+```
+
+❌ NEVER:
+```tsx
+export default function({ issue }) { }   // anonymous, no types
+export const IssueCard = () => { }       // inline export, no Props interface
+interface Props { }                      // generic name
+```
+
+## Props rules
+- Interface always named [ComponentName]Props
+- All props explicitly typed — no implicit any
+- Optional props use ?: with a default in destructuring
+- Callbacks named on[Event]: onSubmit, onClose, onChange, onDragEnd
+- Never pass a whole object when only one field is needed
+
+## Server vs Client components
+- Server Component by default — no "use client" unless required
+- Add "use client" only when using: useState, useEffect, useRef, event handlers, browser APIs, React Query hooks, Zustand
+- Never fetch data in a Client Component with useEffect — use React Query
+
+## Tailwind class ordering
+Always order classes: layout → box model → typography → visual → interactive → responsive
+```tsx
+// ✅ correct order
+className="flex items-center gap-2 w-full px-3 py-2 text-sm font-medium bg-white rounded-lg border hover:bg-gray-50 focus:ring-2 md:px-4"
+```
+
+## cn() for all className merging
+```tsx
+import { cn } from '@/lib/utils'
+<div className={cn('base-classes', condition && 'conditional', className)}>
+```
+Never concatenate strings manually: `"base " + className` ❌
+
+## Data fetching in components
+```tsx
+// ✅ React Query always
+const { data: issues, isLoading } = useQuery({
+  queryKey: QUERY_KEYS.issues(projectId),
+  queryFn: () => api.getIssues(projectId),
+})
+
+// ❌ never
+const [issues, setIssues] = useState([])
+useEffect(() => { fetch('/api/issues').then(r => r.json()).then(setIssues) }, [])
+```
+
+## Mutations — always optimistic for UX-critical updates
+```tsx
+const mutation = useMutation({
+  mutationFn: (data) => api.updateIssue(id, data),
+  onMutate: async (newData) => {
+    await queryClient.cancelQueries({ queryKey: QUERY_KEYS.issues(projectId) })
+    const previous = queryClient.getQueryData(QUERY_KEYS.issues(projectId))
+    queryClient.setQueryData(QUERY_KEYS.issues(projectId), (old) => /* update */)
+    return { previous }
+  },
+  onError: (err, _, context) => {
+    queryClient.setQueryData(QUERY_KEYS.issues(projectId), context?.previous)
+  },
+  onSettled: () => {
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.issues(projectId) })
+  },
+})
+```
+Use optimistic updates for: status changes, drag & drop position, assignee changes.
+
+## Forms — react-hook-form + zod always
+```tsx
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { CreateIssueSchema, type CreateIssueInput } from '@/lib/validators'
+
+const form = useForm<CreateIssueInput>({
+  resolver: zodResolver(CreateIssueSchema),
+  defaultValues: { title: '', priority: 'medium' },
+})
+```
+Never use uncontrolled inputs or useState for form fields.
+
+## Design tokens — use these consistently
+- Spacing: gap-1, gap-2, gap-3, gap-4, gap-6, gap-8 (skip odd numbers)
+- Radius: rounded-md (inputs/buttons), rounded-lg (cards), rounded-full (avatars/badges)
+- Shadows: shadow-sm (cards), shadow-md (modals/dropdowns)
+- Text: text-xs (labels), text-sm (body/UI), text-base (default)
+
+## Status & priority colors
+```
+Status:   backlog=gray  todo=blue  in_progress=purple  in_review=yellow  done=green
+Priority: urgent=red    high=orange  medium=yellow  low=gray
+```

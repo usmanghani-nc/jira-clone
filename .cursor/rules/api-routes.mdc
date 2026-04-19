@@ -1,0 +1,149 @@
+---
+description: Rules for writing Next.js REST API routes in this project
+globs: app/api/**/*.ts
+alwaysApply: false
+---
+
+# API Route Rules
+
+## Golden rule — every route follows this exact order
+1. Authenticate the user
+2. Validate the input with Zod
+3. Execute the Supabase query
+4. Return a typed response
+
+## Route template — copy this every time
+```ts
+import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
+import { createServerSupabaseClient } from '@/lib/supabase'
+import { getSessionUser } from '@/lib/auth'
+
+const BodySchema = z.object({
+  // define shape here
+})
+
+export async function POST(req: NextRequest) {
+  // 1. Auth
+  const user = await getSessionUser(req)
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  // 2. Validate
+  const body = await req.json()
+  const parsed = BodySchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  }
+
+  // 3. Query
+  const supabase = createServerSupabaseClient()
+  const { data, error } = await supabase
+    .from('table')
+    .insert(parsed.data)
+    .select()
+    .single()
+
+  if (error) return NextResponse.json({ error: 'Failed to create record' }, { status: 500 })
+
+  // 4. Respond
+  return NextResponse.json({ data }, { status: 201 })
+}
+```
+
+## Response shape — always consistent, no exceptions
+```ts
+// Success (GET, PATCH)
+return NextResponse.json({ data }, { status: 200 })
+
+// Created (POST)
+return NextResponse.json({ data }, { status: 201 })
+
+// Deleted (DELETE)
+return NextResponse.json({ success: true }, { status: 200 })
+
+// Bad input
+return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+
+// Unauthorized
+return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+// Forbidden
+return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+// Not found
+return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+// Server error
+return NextResponse.json({ error: 'Something went wrong' }, { status: 500 })
+```
+
+## Supabase client — which one to use
+```ts
+// ✅ In API routes — service role, bypasses RLS
+import { createServerSupabaseClient } from '@/lib/supabase'
+const supabase = createServerSupabaseClient()
+
+// ✅ In browser/client components — anon key, RLS enforced
+import { supabaseBrowser } from '@/lib/supabase'
+
+// ❌ NEVER use supabaseBrowser inside an API route
+// ❌ NEVER use createServerSupabaseClient in a client component
+```
+
+## Query patterns
+```ts
+// List with filters
+const { data, error } = await supabase
+  .from('issues')
+  .select('*, assignee:profiles(id, full_name, avatar_url)')
+  .eq('project_id', projectId)
+  .order('position', { ascending: true })
+
+// Single record
+const { data, error } = await supabase
+  .from('issues')
+  .select('*')
+  .eq('id', id)
+  .single()
+
+// Partial update
+const { data, error } = await supabase
+  .from('issues')
+  .update(parsed.data)
+  .eq('id', id)
+  .select()
+  .single()
+
+// Soft permission check (verify user has access before update)
+const { data: membership } = await supabase
+  .from('project_members')
+  .select('role')
+  .eq('project_id', projectId)
+  .eq('user_id', user.id)
+  .single()
+if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+```
+
+## Search / filter params
+```ts
+// Read from URL search params
+const { searchParams } = new URL(req.url)
+const projectId = searchParams.get('projectId')
+const status = searchParams.get('status')
+
+// Always validate query params too
+const QuerySchema = z.object({
+  projectId: z.string().uuid(),
+  status: z.enum(['backlog','todo','in_progress','in_review','done']).optional(),
+})
+const query = QuerySchema.safeParse({ projectId, status })
+```
+
+## Hard rules
+- NEVER skip auth — first line of every handler
+- NEVER expose raw Supabase error messages to the client
+- NEVER trust req.json() without Zod validation
+- NEVER use server actions for mutations — REST routes only
+- NEVER import supabaseBrowser inside /app/api/
+- Always wrap Supabase calls — check `error` before using `data`
+- Always use .select() after .insert() or .update() to return the record

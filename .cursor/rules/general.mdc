@@ -1,0 +1,49 @@
+---
+description: FlowBoard project overview and global rules — always loaded
+globs:
+alwaysApply: true
+---
+
+# FlowBoard — General Rules
+
+## What this project is
+A Jira clone called FlowBoard built with Next.js 14 (App Router), Supabase PostgreSQL, and TypeScript strict mode.
+
+## Stack — never deviate from these
+- Framework: Next.js 14 App Router, TypeScript strict
+- Database: Supabase PostgreSQL via @supabase/supabase-js only
+- Auth: Supabase Auth
+- Styling: Tailwind CSS + shadcn/ui
+- Server state: TanStack React Query
+- Global UI state: Zustand
+- Forms: react-hook-form + zod
+- Drag & drop: @hello-pangea/dnd
+- Rich text: Tiptap
+- Icons: lucide-react
+
+## Hard rules — never break these
+- NO Prisma, no ORM of any kind — raw Supabase queries only
+- NO server actions for mutations — REST API routes only
+- NO `any` type — ever
+- NO inline styles — Tailwind classes only
+- NO data fetching with useState + useEffect — React Query only
+- NO tRPC
+
+## Folder structure
+- /app/api/           → all REST API routes
+- /app/(auth)/        → login, register pages
+- /app/(app)/         → all protected app pages
+- /components/ui/     → shadcn primitives, never modify these
+- /components/board/  → kanban components
+- /components/issues/ → issue form, detail, list
+- /components/shared/ → Avatar, Badge, UserPicker etc.
+- /lib/supabase.ts    → both Supabase client instances
+- /lib/api.ts         → typed fetch helpers for client use
+- /lib/queryKeys.ts   → all React Query key constants
+- /lib/validators.ts  → all Zod schemas
+- /types/index.ts     → ALL shared TypeScript interfaces
+
+## When in doubt
+- Check /types/index.ts before creating a new type
+- Check /lib/validators.ts before writing a new Zod schema
+- Check /lib/queryKeys.ts before writing a query key inline

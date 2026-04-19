@@ -1,0 +1,108 @@
+---
+description: Git commit message conventions and branch naming for FlowBoard
+globs: CHANGELOG.md, README.md
+alwaysApply: false
+---
+
+# Git Commit Conventions
+
+## Format
+```
+<emoji> <type>(<scope>): <short description>
+
+[optional body — explain WHY not WHAT]
+
+[optional footer — breaking changes, closes #issue]
+```
+
+- Max 72 characters on the first line
+- Present tense: "add feature" NOT "added feature"
+- Lowercase after the emoji and type
+- Scope is the area of the codebase (optional but encouraged)
+
+## Emoji → Type map
+| Emoji | Type | When to use |
+|-------|------|-------------|
+| ✨ | feat | New feature or user-facing addition |
+| 🐛 | fix | Bug fix |
+| 🔧 | chore | Config, deps, tooling — no logic change |
+| ♻️ | refactor | Restructuring code, no behavior change |
+| 💄 | style | Tailwind classes, layout, visual-only changes |
+| 📝 | docs | README, comments, .mdc rule updates |
+| 🗃️ | db | Schema changes, migrations, RLS policies |
+| 🔒 | security | Auth, RLS, input validation improvements |
+| ⚡ | perf | Performance improvement |
+| 🧪 | test | Adding or fixing tests |
+| 🚀 | deploy | CI/CD, environment, deployment config |
+| 🔥 | remove | Deleting files or dead code |
+| 🚧 | wip | Work in progress — never merge to main |
+
+## Scopes to use
+```
+board        → kanban board, drag & drop
+issues       → issue CRUD, issue detail panel
+sprints      → sprint management, backlog
+projects     → project CRUD, members
+comments     → comments, activity log
+auth         → login, register, session, middleware
+api          → API routes (generic)
+db           → migrations, schema
+rls          → row-level security policies
+ui           → shared UI components
+types        → TypeScript types
+deps         → dependency changes
+config       → next.config, tailwind.config, tsconfig
+```
+
+## ✅ Good commit examples
+```
+✨ feat(board): add drag-and-drop between kanban columns
+🐛 fix(issues): resolve position float overflow after rapid drops
+🗃️ db(schema): add labels text[] column to issues table
+♻️ refactor(api): extract session validation to shared getSessionUser helper
+💄 style(issue-card): tighten priority badge spacing on mobile screens
+🔒 security(rls): restrict issue delete to project owners and admins only
+🔧 chore(deps): upgrade @hello-pangea/dnd to 1.1.0
+🔥 remove(board): delete unused BoardContext after Zustand migration
+⚡ perf(issues): add index on issues.assignee_id for faster filtering
+📝 docs: update README with local development setup steps
+```
+
+## ❌ Bad commits — never write these
+```
+"fixed stuff"
+"WIP"
+"update"
+"changes"
+"asdfgh"
+"minor fixes"
+"working now"
+```
+
+## Branch naming
+```
+feat/kanban-drag-drop
+fix/issue-position-rebalance
+chore/upgrade-supabase-sdk
+db/add-labels-column
+refactor/extract-session-helper
+style/mobile-responsive-board
+```
+Format: `<type>/<short-kebab-description>`
+
+## PR rules
+- PR title follows the same format as a commit message
+- Squash merge to main — keep history clean and linear
+- One concern per PR — never mix a feature with a refactor
+- Link the PR to the issue it closes: "Closes #42" in the PR description
+
+## Commit body (when to use it)
+Add a body when the WHY is not obvious from the title:
+```
+♻️ refactor(api): extract session validation to shared helper
+
+Previously each route duplicated the session check logic.
+Centralizing it in getSessionUser() means we fix auth bugs in one place
+and reduces each route by ~10 lines of boilerplate.
+```
+Skip the body for obvious changes like dependency bumps or style tweaks.

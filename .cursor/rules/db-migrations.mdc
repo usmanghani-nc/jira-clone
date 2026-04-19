@@ -1,0 +1,145 @@
+---
+description: Rules for writing Supabase migrations, schema changes, and RLS policies
+globs: supabase/migrations/**/*.sql, supabase/seed.sql
+alwaysApply: false
+---
+
+# Database & Migration Rules
+
+## Every new table must follow this checklist
+- [ ] uuid primary key using uuid_generate_v4()
+- [ ] created_at timestamptz default now()
+- [ ] updated_at timestamptz default now() (if rows are ever updated)
+- [ ] RLS enabled immediately after CREATE TABLE
+- [ ] At least one RLS policy written right after enabling RLS
+- [ ] Index on every foreign key column
+
+## Table template
+```sql
+create table public.table_name (
+  id uuid primary key default uuid_generate_v4(),
+  -- foreign keys
+  project_id uuid references projects(id) on delete cascade,
+  user_id uuid references profiles(id) on delete set null,
+  -- fields
+  name text not null,
+  description text,
+  status text check (status in ('active', 'inactive')) default 'active',
+  -- timestamps
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- Enable RLS immediately
+alter table public.table_name enable row level security;
+
+-- Indexes on all foreign keys
+create index on table_name(project_id);
+create index on table_name(user_id);
+```
+
+## RLS policy patterns
+
+### Members can read their own project data
+```sql
+create policy "table_name_select" on table_name
+  for select using (
+    project_id in (
+      select project_id from project_members
+      where user_id = auth.uid()
+    )
+  );
+```
+
+### Members can insert into their projects
+```sql
+create policy "table_name_insert" on table_name
+  for insert with check (
+    project_id in (
+      select project_id from project_members
+      where user_id = auth.uid()
+    )
+  );
+```
+
+### Only owner/admin can delete
+```sql
+create policy "table_name_delete" on table_name
+  for delete using (
+    project_id in (
+      select project_id from project_members
+      where user_id = auth.uid()
+      and role in ('owner', 'admin')
+    )
+  );
+```
+
+### User can only update their own rows
+```sql
+create policy "table_name_update_own" on table_name
+  for update using (user_id = auth.uid());
+```
+
+## Migration file naming
+```
+supabase/migrations/
+  20240101000000_create_projects.sql
+  20240101000001_create_issues.sql
+  20240101000002_add_labels_to_issues.sql
+  20240101000003_create_sprints.sql
+```
+Format: YYYYMMDDHHMMSS_describe_change.sql
+Always use timestamp prefix — never rename migration files after creation.
+
+## Altering existing tables
+```sql
+-- ✅ Add a new column (safe)
+alter table issues add column labels text[] default '{}';
+
+-- ✅ Add a new index (safe)
+create index concurrently on issues(assignee_id);
+
+-- ✅ Add a constraint (careful — may fail if data violates it)
+alter table issues add constraint valid_points check (story_points >= 0);
+
+-- ❌ NEVER change a column type on an existing table
+-- alter table issues alter column status type int  ← breaks everything
+
+-- ❌ NEVER drop a column without a deprecation period
+-- alter table issues drop column old_field  ← data loss
+```
+
+## updated_at auto-update trigger
+Create this function once, reuse for every table that needs it:
+```sql
+create or replace function public.set_updated_at()
+returns trigger as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$ language plpgsql;
+
+-- Apply to a table
+create trigger set_issues_updated_at
+  before update on issues
+  for each row execute function public.set_updated_at();
+```
+
+## Enums vs check constraints
+Use check constraints (not Postgres enums) for status fields — easier to extend later:
+```sql
+-- ✅ check constraint (easy to add values)
+status text check (status in ('backlog','todo','in_progress','in_review','done'))
+
+-- ❌ avoid Postgres enum (painful to alter)
+create type issue_status as enum ('backlog', 'todo', ...)
+```
+
+## Hard rules
+- NEVER write raw SQL in API routes — Supabase client only
+- NEVER skip RLS on a new table
+- NEVER alter column types on existing tables — add new columns instead
+- NEVER drop columns without confirming no code references them
+- NEVER commit a migration without its RLS policy
+- Always test RLS policies with both the anon key and service role key
